@@ -24,20 +24,21 @@ export async function GET(request: Request) {
       where: { ...leadScope(user), createdAt: window },
       orderBy: { createdAt: "asc" },
       take: 20,
-      select: { id: true, fullName: true },
+      select: { id: true, fullName: true, phone: true },
     }),
     db.activity.findMany({
       where: { type: "ASSIGNED", createdAt: window, lead: { tenantId: user.tenantId }, NOT: { userId: user.id } },
       orderBy: { createdAt: "asc" },
       take: 50,
-      select: { meta: true, lead: { select: { id: true, fullName: true } } },
+      select: { meta: true, lead: { select: { id: true, fullName: true, phone: true, assignedToId: true } } },
     }),
   ]);
 
   const href = (id: string) => tenantPath(user.tenant.slug, `/leads/${id}`);
-  const leads: { id: string; name: string | null; href: string; kind: Kind }[] = created.map((l) => ({
+  const leads: { id: string; name: string | null; phone: string | null; href: string; kind: Kind }[] = created.map((l) => ({
     id: l.id,
     name: l.fullName,
+    phone: l.phone,
     href: href(l.id),
     kind: "new",
   }));
@@ -49,7 +50,7 @@ export async function GET(request: Request) {
     const kind: Kind | null = meta.toUserId === user.id ? "assigned" : meta.fromUserId === user.id ? "unassigned" : null;
     if (!kind) continue;
     seen.add(a.lead.id);
-    leads.push({ id: a.lead.id, name: a.lead.fullName, href: href(a.lead.id), kind });
+    leads.push({ id: a.lead.id, name: a.lead.fullName, phone: kind === "assigned" && a.lead.assignedToId === user.id ? a.lead.phone : null, href: href(a.lead.id), kind });
   }
 
   return Response.json({ now: now.toISOString(), leads });

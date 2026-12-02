@@ -2,7 +2,8 @@ import Link from "next/link";
 import { ResetLeadButton } from "@/components/reset-lead-button";
 import { getAccessibleLeadOr404 } from "@/lib/access";
 import { db } from "@/lib/db";
-import { formatDateTime, telHref, TIMEZONE, whatsappNumber } from "@/lib/format";
+import { formatDateTime, TIMEZONE } from "@/lib/format";
+import { leadContactLinks } from "@/lib/lead-contact";
 import { activityText } from "@/lib/activity-text";
 import { googleCalendarUrl } from "@/lib/ics";
 import { isContactKey } from "@/lib/lead-parser";
@@ -53,7 +54,7 @@ export default async function LeadDetailPage(props: PageProps<"/[tenant]/leads/[
 
   const firstName = lead.fullName?.split(" ")[0] ?? "";
   const greeting = `Hallo ${firstName}, hier ist ${user.displayName}. Vielen Dank für deine Anfrage!`.replace("Hallo ,", "Hallo,");
-  const waNumber = lead.phone ? whatsappNumber(lead.phone) : "";
+  const contact = leadContactLinks(lead.phone, lead.fullName);
   const now = new Date();
 
   const timeline = lead.activities;
@@ -67,7 +68,6 @@ export default async function LeadDetailPage(props: PageProps<"/[tenant]/leads/[
       </div>
 
       <section className="card p-5">
-        {user.role === "ADMIN" && <div className="mb-4"><ResetLeadButton leadId={lead.id} /><p className="mt-1 text-xs text-slate-500">Löscht die gesamte Bearbeitungshistorie.</p></div>}
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="text-2xl font-semibold">{lead.fullName || "Unbekannt"}</h1>
@@ -91,8 +91,8 @@ export default async function LeadDetailPage(props: PageProps<"/[tenant]/leads/[
         <div className="mt-5 border-t border-slate-100 pt-4">
           <ContactButtons
             leadId={lead.id}
-            telHref={lead.phone ? telHref(lead.phone) : null}
-            whatsappHref={waNumber ? `https://wa.me/${waNumber}` : null}
+            telHref={contact.call}
+            whatsappHref={contact.whatsapp}
             mailHref={
               lead.email
                 ? `mailto:${lead.email}?subject=${encodeURIComponent("Deine Anfrage")}&body=${encodeURIComponent(
@@ -102,6 +102,7 @@ export default async function LeadDetailPage(props: PageProps<"/[tenant]/leads/[
             }
           />
         </div>
+        {user.role === "ADMIN" && <details className="mt-4 border-t border-slate-100 pt-3 text-sm text-slate-500"><summary className="cursor-pointer">Weitere Aktionen</summary><div className="mt-3"><ResetLeadButton leadId={lead.id} /><p className="mt-1 text-xs text-slate-500">Löscht die gesamte Bearbeitungshistorie.</p></div></details>}
       </section>
 
       <LeadTags leadId={lead.id} tags={lead.tags.map((t) => t.tag)} knownTags={knownTags.map((t) => t.name)} optOut={lead.emailOptOut} hasEmail={Boolean(lead.email)} />

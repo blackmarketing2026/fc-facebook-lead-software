@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { audioReady, onAudioChange, playChime, unlockAudio } from "@/lib/chime";
+import { LeadQuickActions } from "@/components/lead-quick-actions";
 
-type NewLead = { id: string; name: string | null; href: string; kind: "new" | "assigned" | "unassigned" };
+type NewLead = { id: string; name: string | null; phone: string | null; href: string; kind: "new" | "assigned" | "unassigned" };
 
 function headline(lead: NewLead) {
   const name = lead.name ?? "Unbekannt";
@@ -25,7 +26,7 @@ async function showDesktopNotification(lead: NewLead) {
       lead.kind === "assigned"
         ? `${lead.name ?? "Ein Lead"} wurde dir zugewiesen`
         : lead.name
-          ? `Neuer Lead: ${lead.name}`
+          ? `${lead.name}${lead.phone ? ` · ${lead.phone}` : ""}`
           : "Ein neuer Lead ist eingegangen",
     // Gleicher Tag wie die Push-Nachricht – so erscheint die Meldung nicht doppelt.
     tag: `lead-${lead.id}`,
@@ -107,7 +108,7 @@ export function LeadWatcher({ askPermission: offerPermission }: { askPermission:
     <>
       {popup.length > 0 && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div role="alertdialog" aria-modal="true" aria-labelledby="lead-popup-title" className="card w-full max-w-md p-6 shadow-xl">
+          <div role="alertdialog" aria-modal="true" aria-labelledby="lead-popup-title" className="card max-h-[85dvh] w-full max-w-md overflow-y-auto p-4 shadow-xl sm:p-6">
             <div className="mb-4 flex items-center gap-3">
               <span className="text-3xl">{popup.some((l) => l.kind === "new") ? "✨" : "📥"}</span>
               <h2 id="lead-popup-title" className="text-lg font-semibold">
@@ -120,14 +121,17 @@ export function LeadWatcher({ askPermission: offerPermission }: { askPermission:
             </div>
             <ul className="mb-5 divide-y divide-slate-100 rounded-lg border border-slate-200">
               {popup.map((lead) => (
-                <li key={lead.id} className="flex items-center gap-3 px-3 py-2.5 text-sm">
-                  <span className="flex-1">
+                  <li key={lead.id} className="space-y-2 px-3 py-3 text-sm">
+                    <div className="flex items-center gap-3"><span className="min-w-0 flex-1">
                     <span className="block font-medium">{lead.name ?? "Unbekannt"}</span>
                     <span className="text-xs text-slate-500">{lead.kind === "assigned" ? "Zugewiesen" : "Neuer Lead"}</span>
+                      {lead.phone && <span className="block text-sm text-slate-600">{lead.phone}</span>}
                   </span>
                   <Link href={lead.href} onClick={closePopup} className="btn-primary px-3 py-1.5 text-xs">
                     Öffnen
                   </Link>
+                    </div>
+                    <LeadQuickActions id={lead.id} name={lead.name} phone={lead.phone} />
                 </li>
               ))}
             </ul>

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { LeadQuickActions } from "@/components/lead-quick-actions";
 import { useEffect, useOptimistic, useState, useTransition } from "react";
 import { createStage, deleteLead, deleteStage, moveLeadToStage, moveStage, renameStage, setDefaultStage } from "@/app/actions/pipeline";
 
@@ -207,6 +208,7 @@ export function PipelineBoard({ stages, leads, base, isAdmin }: { stages: BoardS
                         {lead.email && <div className="truncate">✉️ {lead.email}</div>}
                       </div>
                     )}
+                    <div className="mt-3"><LeadQuickActions id={lead.id} name={lead.fullName} phone={lead.phone} /></div>
                   </article>
                 ))}
                 {cards.length === 0 && (

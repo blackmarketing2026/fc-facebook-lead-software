@@ -63,7 +63,7 @@ export async function processInboundMail(mail: InboundMail, options: { skipSubje
     return { status: "IGNORED", error: parsed.error, inboundId: inbound.id };
   }
 
-  let created: { lead: { id: string; fullName: string | null }; assignedToId: string | null; inboundId: string };
+  let created: { lead: { id: string; fullName: string | null; phone: string | null }; assignedToId: string | null; inboundId: string };
   try {
     created = await db.$transaction(async (tx) => {
       const inbound = await tx.inboundEmail.create({ data: { ...inboundData, status: "PROCESSED" } });
@@ -87,7 +87,7 @@ export async function processInboundMail(mail: InboundMail, options: { skipSubje
     return { status: "FAILED", error, inboundId: inbound.id };
   }
   const { lead, assignedToId, inboundId } = created;
-  await notifyNewLead(tenantId, lead.id, lead.fullName, assignedToId).catch((err) => console.error("[notify]", err));
+  await notifyNewLead(tenantId, lead.id, lead.fullName, lead.phone, assignedToId).catch((err) => console.error("[notify]", err));
   return { status: "PROCESSED", leadId: lead.id, assignedToId, inboundId };
 }
 
@@ -106,7 +106,7 @@ export async function reprocessInbound(inboundId: string): Promise<ProcessResult
     await tx.inboundEmail.update({ where: { id: inboundId }, data: { status: "PROCESSED", error: null, tenantId } });
     return createLead(tx, tenantId, parsed.lead, inboundId, inbound.receivedAt);
   });
-  await notifyNewLead(tenantId, lead.id, lead.fullName, assignedToId);
+  await notifyNewLead(tenantId, lead.id, lead.fullName, lead.phone, assignedToId);
   return { status: "PROCESSED", leadId: lead.id, assignedToId, inboundId };
 }
 
@@ -144,7 +144,7 @@ async function createLead(
   return { lead, assignedToId };
 }
 
-async function notifyNewLead(tenantId: string, leadId: string, name: string | null, userId: string | null) {
+async function notifyNewLead(tenantId: string, leadId: string, name: string | null, phone: string | null, userId: string | null) {
   // Neuer Lead bekommt den Auto-Tag und startet damit die passende E-Mail-Kette.
   await autoTagNewLead(tenantId, leadId).catch((err) => console.error("[chains]", err));
   const masterEmail = await sendMasterLeadMail(leadId).catch((err) => {
@@ -160,8 +160,9 @@ async function notifyNewLead(tenantId: string, leadId: string, name: string | nu
   const recipients = new Map<string, { url: string; body: string }>();
   const leadName = name ?? "Unbekannt";
   const url = tenantPath(PLATFORM_TENANT_SLUG, `/leads/${leadId}`);
-  for (const u of admins) recipients.set(u.id, { url, body: `Neuer Lead: ${leadName}` });
-  if (userId) recipients.set(userId, { url, body: name ? `Neuer Lead: ${name}` : "Ein neuer Lead wurde dir zugewiesen" });
+  const body = `${leadName}${phone ? ` · ${phone}` : ""}`;
+  for (const u of admins) recipients.set(u.id, { url, body });
+  if (userId) recipients.set(userId, { url, body });
   await Promise.all(
     [...recipients].map(([id, { url, body }]) =>
       sendPushToUser(id, { title: "Neuer Lead", body, url, tag: `lead-${leadId}` }).catch((err) => console.error("[push]", err)),

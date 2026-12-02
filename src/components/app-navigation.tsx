@@ -39,7 +39,7 @@ export function AppNavigation({ primary, secondary, master, brand }: { primary: 
       <div className="shell-sidebar-foot"><span className="shell-status-dot"/> {master ? "Masterbereich" : "Plattform aktiv"}</div>
     </aside>
     <div className="shell-mobile-nav" aria-label="Mobile Navigation">
-      {mobilePrimary.map((item) => <Link key={item.href} href={item.href} className={`shell-mobile-link ${active === item.href ? "is-active" : ""}`}><Icon name={item.icon} size={21}/><span>{item.label}</span></Link>)}
+      {mobilePrimary.map((item) => <Link key={item.href} href={item.icon === "leads" ? `${item.href}?ansicht=tabelle` : item.href} onClick={() => setMenuOpen(false)} className={`shell-mobile-link ${active === item.href ? "is-active" : ""}`}><Icon name={item.icon} size={21}/><span>{item.label}</span></Link>)}
       {mobileMore.length > 0 && <button type="button" className={`shell-mobile-link ${menuOpen || mobileMore.some((item) => item.href === active) ? "is-active" : ""}`} onClick={() => setMenuOpen((value) => !value)} aria-expanded={menuOpen} aria-label="Weitere Bereiche"><Icon name="more" size={21}/><span>Mehr</span></button>}
     </div>
     {menuOpen && <div className="shell-mobile-menu"><div className="shell-mobile-menu-head"><strong>Weitere Bereiche</strong><button type="button" onClick={() => setMenuOpen(false)} aria-label="Menü schließen">✕</button></div><nav>{mobileMore.map((item) => <Link key={item.href} href={item.href} onClick={() => setMenuOpen(false)} className={linkClass(item.href)}><Icon name={item.icon}/>{item.label}</Link>)}</nav></div>}

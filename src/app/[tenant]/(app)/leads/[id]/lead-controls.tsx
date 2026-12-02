@@ -49,7 +49,7 @@ export function ContactButtons({ leadId, telHref, whatsappHref, mailHref }: Cont
   };
   const disabled = "btn pointer-events-none border border-slate-200 bg-slate-100 text-slate-400";
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap [&>a]:min-h-12">
       {telHref ? (
         <a href={telHref} onClick={track("call")} className="btn bg-emerald-600 text-white hover:bg-emerald-700">
           📞 Anrufen

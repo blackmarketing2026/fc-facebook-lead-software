@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LeadQuickActions } from "@/components/lead-quick-actions";
 import { leadScope } from "@/lib/access";
 import { db } from "@/lib/db";
 import { formatDateTime, parseBerlinLocal, TIMEZONE } from "@/lib/format";
@@ -25,7 +26,8 @@ export default async function DashboardPage() {
   const soon = new Date(now.getTime() + REMINDER_LEAD_MINUTES * 60 * 1000);
   const isAdmin = user.role === "ADMIN";
 
-  const [reminders, newLeads] = await Promise.all([
+  const newLeadWhere = { ...leadScope(user), stage: { isDefault: true } };
+  const [reminders, newLeads, newLeadCount, reminderCount] = await Promise.all([
     db.reminder.findMany({
       // Vertriebler: eigene Termine. Admin: alle offenen Termine des Dashboards (Hauptaccount: aller Dashboards).
       where: { done: false, ...(isAdmin ? { lead: leadScope(user) } : { userId: user.id, lead: { tenantId: user.tenantId } }) },
@@ -37,21 +39,21 @@ export default async function DashboardPage() {
       },
     }),
     db.lead.findMany({
-      where: { tenantId: user.tenantId, stage: { isDefault: true } },
-      orderBy: { receivedAt: "asc" },
+      where: newLeadWhere,
+      orderBy: { receivedAt: "desc" },
       take: 20,
       select: { id: true, fullName: true, phone: true, receivedAt: true },
     }),
+    db.lead.count({ where: newLeadWhere }),
+    db.reminder.count({ where: { done: false, ...(isAdmin ? { lead: leadScope(user) } : { userId: user.id, lead: { tenantId: user.tenantId } }) } }),
   ]);
 
   return (
-    <div className="space-y-6">
-      <section className="tenant-hero"><div><span className="tenant-hero-kicker">DEIN TAG IM ÜBERBLICK</span><h1>Hallo {user.displayName.split(" ")[0]} 👋</h1><p>Hier findest du deine nächsten Schritte. Öffne einen Lead und lege direkt los.</p><Link href={tenantPath(slug, "/leads")} className="tenant-hero-action">Leads ansehen →</Link></div><div className="tenant-hero-counts"><div><strong>{newLeads.length}</strong><span>Neue Leads</span></div><div><strong>{reminders.length}</strong><span>Offene Termine</span></div></div></section>
-
-      <div className="grid gap-3 sm:grid-cols-3"><Link href={tenantPath(slug, "/leads")} className="card quick-link"><span className="quick-link-icon">↗</span><span><strong>Leads bearbeiten</strong><small>Kontakte und Status</small></span></Link><Link href={tenantPath(slug, "/calendar")} className="card quick-link"><span className="quick-link-icon">◷</span><span><strong>Termine ansehen</strong><small>Heute und demnächst</small></span></Link><Link href={tenantPath(slug, "/closings")} className="card quick-link"><span className="quick-link-icon">✓</span><span><strong>Abschlüsse</strong><small>Ergebnisse im Blick</small></span></Link></div>
+    <div className="dashboard-mobile space-y-4 md:space-y-6">
+      <section className="tenant-hero dashboard-hero"><div><span className="tenant-hero-kicker">PAULA · LEAD CENTER</span><h1>Hallo {user.displayName.split(" ")[0]}</h1><p>Neue Anfragen im Blick. Direkt Kontakt aufnehmen.</p></div><div className="tenant-hero-counts"><Link href={tenantPath(slug, "/leads?ansicht=tabelle")}><strong>{newLeadCount}</strong><span>Neue Leads</span></Link><Link href={tenantPath(slug, "/calendar")}><strong>{reminderCount}</strong><span>Offene Termine</span></Link></div></section>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className="card p-5">
+        <section className="card p-4 sm:p-5 lg:order-2">
           <div className="mb-1 flex items-center justify-between gap-2">
             <h2 className="font-semibold">📅 Die nächsten Termine</h2>
             <Link href={tenantPath(slug, "/calendar")} className="text-sm text-blue-700 hover:underline">
@@ -98,14 +100,9 @@ export default async function DashboardPage() {
                       {r.comment && ` – ${r.comment}`}
                       {isAdmin && <span className="text-slate-400"> · {r.user.displayName}</span>}
                     </div>
-                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                      {r.lead.phone ? (
-                        <a href={`tel:${r.lead.phone.replace(/[^\d+]/g, "")}`} className="text-sm text-emerald-700 hover:underline">
-                          {r.lead.phone}
-                        </a>
-                      ) : (
-                        <span />
-                      )}
+                    <div className="mt-2 space-y-2">
+                      {r.lead.phone && <p className="text-sm text-slate-600">{r.lead.phone}</p>}
+                      <LeadQuickActions id={r.lead.id} name={r.lead.fullName} phone={r.lead.phone} />
                       <ReminderActions reminderId={r.id} done={false} googleUrl={googleCalendarUrl(reminderEvent(r, slug))} />
                     </div>
                   </li>
@@ -115,25 +112,28 @@ export default async function DashboardPage() {
           )}
         </section>
 
-        <section className="card p-5">
-          <h2 className="mb-1 font-semibold">✨ Neue Leads</h2>
-          <p className="mb-4 text-sm text-slate-500">Noch nicht kontaktiert, der älteste zuerst.</p>
+        <section className="card order-first p-4 sm:p-5 lg:order-1">
+          <div className="flex items-center justify-between gap-2"><h2 className="text-lg font-semibold">Neue Leads <span className="badge bg-orange-50 text-orange-800">{newLeadCount}</span></h2><Link href={tenantPath(slug, "/leads?ansicht=tabelle")} className="text-sm font-semibold text-blue-700">Alle →</Link></div>
+          <p className="mb-3 text-sm text-slate-500">Neueste Anfragen zuerst.</p>
           {newLeads.length === 0 ? (
             <p className="py-6 text-center text-sm text-slate-500">Keine neuen Leads.</p>
           ) : (
-            <ul className="divide-y divide-slate-100">
+            <ul className="space-y-3">
               {newLeads.map((l) => (
-                <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                  <Link href={tenantPath(slug, `/leads/${l.id}`)} className="font-medium text-blue-700 hover:underline">
-                    {l.fullName ?? "Unbekannt"}
+                <li key={l.id} className="dashboard-lead-card">
+                  <Link href={tenantPath(slug, `/leads/${l.id}`)} className="flex items-center justify-between gap-3">
+                    <div className="min-w-0"><p className="break-words text-base font-semibold text-slate-900">{l.fullName ?? "Unbekannt"}</p><p className="mt-0.5 text-sm text-slate-600">{l.phone || "Keine Telefonnummer"}</p></div>
+                    <span className="shrink-0 text-xl text-slate-400" aria-hidden="true">›</span>
                   </Link>
-                  <span className="text-xs text-slate-500">{formatDateTime(l.receivedAt)}</span>
+                  <p className="my-2 text-xs text-slate-500">Eingang: {formatDateTime(l.receivedAt)}</p>
+                  <LeadQuickActions id={l.id} name={l.fullName} phone={l.phone} />
                 </li>
               ))}
             </ul>
           )}
         </section>
       </div>
+      <div className="grid gap-3 sm:grid-cols-3"><Link href={tenantPath(slug, "/leads")} className="card quick-link"><span className="quick-link-icon">↗</span><span><strong>Pipeline</strong><small>Kontakte und Status</small></span></Link><Link href={tenantPath(slug, "/calendar")} className="card quick-link"><span className="quick-link-icon">◷</span><span><strong>Kalender</strong><small>Heute und demnächst</small></span></Link><Link href={tenantPath(slug, "/contacts")} className="card quick-link"><span className="quick-link-icon">✓</span><span><strong>Kontaktcloud</strong><small>Alle Kontakte im Blick</small></span></Link></div>
 
       {user.role === "ADMIN" && <AdminStats tenantId={user.tenantId} slug={slug} todayStart={todayStart} />}
     </div>
@@ -157,7 +157,7 @@ async function AdminStats({ tenantId, slug, todayStart }: { tenantId: string; sl
     <div className="grid gap-6 lg:grid-cols-3">
       <section className="card p-5 lg:col-span-1">
         <h2 className="mb-3 font-semibold">Neue Leads</h2>
-        <table className="w-full text-sm">
+        <table className="dashboard-stats-table w-full text-sm">
           <tbody className="divide-y divide-slate-100">
             <tr><td className="py-2">Heute</td><td className="py-2 text-right tabular-nums">{today}</td></tr>
             <tr><td className="py-2">Letzte 7 Tage</td><td className="py-2 text-right tabular-nums">{week}</td></tr>
