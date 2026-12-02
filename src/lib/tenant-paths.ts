@@ -1,5 +1,5 @@
 /** Produktname, den der Plattform-Mandant (Function Concept) im Kopf und Titel zeigt. */
-export const PRODUCT_NAME = "Function Concept - Facebook Lead Software";
+export const PRODUCT_NAME = "Paula · Function Concept";
 
 /** Slug des Plattform-Mandanten, dem alle bisherigen Daten gehören. */
 export const PLATFORM_TENANT_SLUG = "function-concept";

@@ -1,145 +1,46 @@
 import type { Prisma } from "@prisma/client";
 import { headers } from "next/headers";
 import Link from "next/link";
+import { LeadQuickActions } from "@/components/lead-quick-actions";
 import { leadScope } from "@/lib/access";
 import { db } from "@/lib/db";
 import { formatTime, parseBerlinLocal, TIMEZONE } from "@/lib/format";
 import { formatDuration, reminderIcon, reminderLabel } from "@/lib/reminder-types";
+import { googleCalendarUrl } from "@/lib/ics";
+import { reminderEvent } from "@/lib/reminder-calendar";
 import { requireUser } from "@/lib/session";
 import { tenantPath } from "@/lib/tenant-paths";
+import { addCalendarDays,mondayOf,utcCalendarDate,validCalendarDay } from "@/lib/calendar-days";
 import { CalendarSubscription } from "./calendar-subscription";
+import { CalendarPlanner } from "./calendar-planner";
+import { ReminderActions } from "../leads/[id]/lead-controls";
 
 export const metadata = { title: "Kalender" };
+const berlinDay = new Intl.DateTimeFormat("sv-SE",{timeZone:TIMEZONE});
+const weekday = new Intl.DateTimeFormat("de-DE",{timeZone:"UTC",weekday:"short"});
+const longDay = new Intl.DateTimeFormat("de-DE",{timeZone:"UTC",weekday:"long",day:"numeric",month:"long"});
+const month = new Intl.DateTimeFormat("de-DE",{timeZone:"UTC",month:"long",year:"numeric"});
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-const berlinDay = new Intl.DateTimeFormat("sv-SE", { timeZone: TIMEZONE }); // YYYY-MM-DD
-const dayHeading = new Intl.DateTimeFormat("de-DE", { timeZone: "UTC", weekday: "short", day: "2-digit", month: "2-digit" });
-const rangeFmt = new Intl.DateTimeFormat("de-DE", { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric" });
+async function requestOrigin(){const h=await headers();const host=h.get("x-forwarded-host")??h.get("host")??"localhost:3000";return `${h.get("x-forwarded-proto")??(host.startsWith("localhost")?"http":"https")}://${host}`;}
 
-/** Datum (YYYY-MM-DD) als UTC-Mitternacht – nur zum Rechnen mit Kalendertagen. */
-function utcDate(day: string): Date {
-  const [y, m, d] = day.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d));
-}
-const toDay = (d: Date) => d.toISOString().slice(0, 10);
-const addDays = (day: string, n: number) => toDay(new Date(utcDate(day).getTime() + n * DAY_MS));
-
-/** Adresse, unter der die App gerade aufgerufen wird (für den Abo-Link). */
-async function requestOrigin(): Promise<string> {
-  const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
-  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
-  return `${proto}://${host}`;
-}
-
-/** Montag der Woche, in der day liegt. */
-function mondayOf(day: string): string {
-  const weekday = (utcDate(day).getUTCDay() + 6) % 7; // Mo = 0
-  return addDays(day, -weekday);
-}
-
-export default async function CalendarPage(props: PageProps<"/[tenant]/calendar">) {
-  const user = await requireUser();
-  const slug = user.tenant.slug;
-  const { week } = await props.searchParams;
-  const today = berlinDay.format(new Date());
-  const requested = typeof week === "string" && /^\d{4}-\d{2}-\d{2}$/.test(week) ? week : today;
-  const monday = mondayOf(requested);
-  const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
-  const from = parseBerlinLocal(`${monday}T00:00`);
-  const to = parseBerlinLocal(`${addDays(monday, 7)}T00:00`);
-
-  // Vertriebler: eigene Termine. Admin: alle Termine des Dashboards (Hauptaccount: aller Dashboards).
-  const scope: Prisma.ReminderWhereInput = user.role === "ADMIN" ? { lead: leadScope(user) } : { userId: user.id };
-  const [reminders, me] = await Promise.all([
-    db.reminder.findMany({
-      where: { ...scope, dueAt: { gte: from, lt: to } },
-      orderBy: { dueAt: "asc" },
-      include: { lead: { select: { id: true, fullName: true } }, user: { select: { displayName: true } } },
-    }),
-    db.user.findUniqueOrThrow({ where: { id: user.id }, select: { calendarToken: true } }),
+export default async function CalendarPage(props:PageProps<"/[tenant]/calendar">){
+  const user=await requireUser();
+  const slug=user.tenant.slug;
+  const {day,week}=await props.searchParams;
+  const now=new Date();const today=berlinDay.format(now);
+  const selected=validCalendarDay(day)?day:validCalendarDay(week)?week:today;
+  const monday=mondayOf(selected),days=Array.from({length:7},(_,i)=>addCalendarDays(monday,i));
+  const from=parseBerlinLocal(`${monday}T00:00`),to=parseBerlinLocal(`${addCalendarDays(monday,7)}T00:00`);
+  const scope:Prisma.ReminderWhereInput=user.role==="ADMIN"?{lead:leadScope(user)}:{userId:user.id,lead:{tenantId:user.tenantId}};
+  const [reminders,me,leads]=await Promise.all([
+    db.reminder.findMany({where:{...scope,dueAt:{gte:from,lt:to}},orderBy:{dueAt:"asc"},include:{lead:{select:{id:true,fullName:true,phone:true,email:true}},user:{select:{displayName:true}}}}),
+    db.user.findUniqueOrThrow({where:{id:user.id},select:{calendarToken:true}}),
+    db.lead.findMany({where:leadScope(user),orderBy:{receivedAt:"desc"},select:{id:true,fullName:true,phone:true}}),
   ]);
-  const byDay = new Map<string, typeof reminders>();
-  for (const r of reminders) {
-    const key = berlinDay.format(r.dueAt);
-    byDay.set(key, [...(byDay.get(key) ?? []), r]);
-  }
-  const now = new Date();
-  const weekLink = (day: string) => `${tenantPath(slug, "/calendar")}?week=${day}`;
-
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Kalender</h1>
-          <p className="text-sm text-slate-500">
-            {user.role === "ADMIN" ? "Alle Termine und Aufgaben dieses Dashboards." : "Deine Termine und Aufgaben."} Woche vom{" "}
-            {rangeFmt.format(utcDate(monday))} bis {rangeFmt.format(utcDate(days[6]))}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Link href={weekLink(addDays(monday, -7))} className="btn-secondary" aria-label="Vorherige Woche">
-            ←
-          </Link>
-          <Link href={weekLink(today)} className="btn-secondary">
-            Heute
-          </Link>
-          <Link href={weekLink(addDays(monday, 7))} className="btn-secondary" aria-label="Nächste Woche">
-            →
-          </Link>
-        </div>
-      </div>
-
-      <CalendarSubscription feedUrl={me.calendarToken ? `${await requestOrigin()}${tenantPath(slug, `/api/calendar/${me.calendarToken}.ics`)}` : null} />
-
-      <div className="grid gap-3 md:grid-cols-7">
-        {days.map((day) => {
-          const items = byDay.get(day) ?? [];
-          const isToday = day === today;
-          return (
-            <section key={day} className={`card min-h-28 p-3 ${isToday ? "ring-2 ring-blue-500" : ""}`}>
-              <h2 className={`mb-2 text-xs font-semibold uppercase tracking-wide ${isToday ? "text-blue-700" : "text-slate-500"}`}>
-                {dayHeading.format(utcDate(day))}
-                {isToday && " · Heute"}
-              </h2>
-              {items.length === 0 ? (
-                <p className="text-xs text-slate-400">–</p>
-              ) : (
-                <ul className="space-y-2">
-                  {items.map((r) => {
-                    const overdue = !r.done && r.dueAt < now;
-                    return (
-                      <li key={r.id}>
-                        <Link
-                          href={tenantPath(slug, `/leads/${r.lead.id}`)}
-                          className={`block rounded-md border p-2 text-xs hover:bg-slate-50 ${
-                            r.done
-                              ? "border-slate-100 bg-slate-50 text-slate-400 line-through"
-                              : overdue
-                                ? "border-red-200 bg-red-50"
-                                : "border-slate-200"
-                          }`}
-                          title={`${reminderLabel(r.type)} · ${formatDuration(r.durationMinutes)}${r.comment ? ` · ${r.comment}` : ""}`}
-                        >
-                          <div className={`font-semibold ${overdue ? "text-red-700" : "text-slate-700"}`}>
-                            {formatTime(r.dueAt)} {reminderIcon(r.type)}
-                          </div>
-                          <div className="truncate font-medium text-blue-700">{r.lead.fullName ?? "Lead"}</div>
-                          <div className="truncate text-slate-500">
-                            {r.title !== reminderLabel(r.type) ? r.title : reminderLabel(r.type)}
-                          </div>
-                          {user.role === "ADMIN" && <div className="truncate text-slate-400">{r.user.displayName}</div>}
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </section>
-          );
-        })}
-      </div>
-
-    </div>
-  );
+  const dateLink=(d:string)=>`${tenantPath(slug,"/calendar")}?day=${d}`;
+  const dayItems=reminders.filter(r=>berlinDay.format(r.dueAt)===selected);
+  return <div className="paula-page"><div className="paula-page-heading"><span className="paula-kicker">DEIN ZEITPLAN</span><h1>Kalender</h1><p>Rückrufe, Nachrichten und Termine organisieren.</p></div>
+    <section className="card paula-calendar"><div className="flex items-center justify-between gap-2"><h2 className="text-lg font-bold">{month.format(utcCalendarDate(selected))}</h2><div className="flex gap-1"><Link href={dateLink(addCalendarDays(selected,-7))} className="paula-icon-button" aria-label="Vorherige Woche">‹</Link><Link href={dateLink(today)} className="btn-secondary">Heute</Link><Link href={dateLink(addCalendarDays(selected,7))} className="paula-icon-button" aria-label="Nächste Woche">›</Link></div></div><div className="paula-week">{days.map(d=>{const count=reminders.filter(r=>!r.done&&berlinDay.format(r.dueAt)===d).length;return <Link key={d} href={dateLink(d)} aria-current={d===selected?"date":undefined} className={`paula-day ${d===selected?"is-selected":""} ${d===today?"is-today":""}`}><small>{weekday.format(utcCalendarDate(d)).replace(".","")}</small><strong>{utcCalendarDate(d).getUTCDate()}</strong><span className={count?"has-events":""}>{count?count:"·"}</span></Link>;})}</div><form action={tenantPath(slug,"/calendar")} className="flex gap-2"><input className="input min-w-0 flex-1" type="date" name="day" defaultValue={selected} aria-label="Datum auswählen"/><button className="btn-secondary">Springen</button></form></section>
+    <div className="paula-calendar-grid"><section className="min-w-0"><div className="paula-section-head"><div><h2>{selected===today?"Heute":longDay.format(utcCalendarDate(selected))}</h2><p>{dayItems.filter(r=>!r.done).length} offene Aufgaben</p></div></div>{dayItems.length===0?<div className="card paula-empty"><span className="paula-avatar">◷</span><strong>Keine Termine geplant</strong><p>Du hast an diesem Tag noch nichts eingetragen.</p></div>:<div className="space-y-3">{dayItems.map(r=><article key={r.id} className={`card paula-agenda-item ${r.done?"is-done":""}`}><div className="paula-time"><strong>{formatTime(r.dueAt)}</strong><small>{formatDuration(r.durationMinutes)}</small></div><div className="min-w-0 flex-1"><Link href={tenantPath(slug,`/leads/${r.lead.id}`)} className="font-bold break-words">{r.lead.fullName??"Lead"} ›</Link><p className="text-sm text-slate-600">{reminderIcon(r.type)} {r.title||reminderLabel(r.type)}</p>{r.comment&&<p className="mt-1 break-words text-sm text-slate-500">{r.comment}</p>}{r.done?<span className="paula-status">Erledigt</span>:r.dueAt<now?<span className="paula-status bg-red-50 text-red-700">Überfällig</span>:null}{!r.done&&<div className="mt-3"><LeadQuickActions id={r.lead.id} name={r.lead.fullName} phone={r.lead.phone}/></div>}<div className="mt-3"><ReminderActions reminderId={r.id} done={r.done} googleUrl={googleCalendarUrl(reminderEvent(r,slug))}/></div></div></article>)}</div>}</section><aside className="space-y-3 min-w-0"><CalendarPlanner key={selected} leads={leads} day={selected}/><details className="card p-4"><summary className="cursor-pointer font-semibold">Kalender verbinden</summary><div className="mt-3"><CalendarSubscription feedUrl={me.calendarToken?`${await requestOrigin()}${tenantPath(slug,`/api/calendar/${me.calendarToken}.ics`)}`:null}/></div></details></aside></div>
+  </div>;
 }

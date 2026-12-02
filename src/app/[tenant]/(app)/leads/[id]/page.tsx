@@ -10,7 +10,6 @@ import { isContactKey } from "@/lib/lead-parser";
 import { reminderEvent } from "@/lib/reminder-calendar";
 import { formatDuration, reminderIcon, reminderLabel } from "@/lib/reminder-types";
 import { requireUser } from "@/lib/session";
-import { LeadTags } from "./lead-tags";
 import { tenantPath } from "@/lib/tenant-paths";
 import {
   ContactButtons,
@@ -40,7 +39,6 @@ export default async function LeadDetailPage(props: PageProps<"/[tenant]/leads/[
         tenant: { select: { id: true, name: true, slug: true } },
         assignedTo: { select: { id: true, displayName: true } },
         stage: { select: { name: true } },
-        tags: { include: { tag: { select: { id: true, name: true } } }, orderBy: { createdAt: "asc" } },
         answers: { orderBy: { position: "asc" } },
         notes: { orderBy: { createdAt: "desc" }, include: { author: { select: { displayName: true } } } },
         reminders: { orderBy: [{ done: "asc" }, { dueAt: "asc" }], include: { user: { select: { displayName: true } } } },
@@ -48,7 +46,6 @@ export default async function LeadDetailPage(props: PageProps<"/[tenant]/leads/[
       },
     });
   const stages = await db.pipelineStage.findMany({ where: { tenantId: lead.tenantId }, orderBy: { position: "asc" }, select: { id: true, name: true } });
-  const knownTags = await db.tag.findMany({ where: { tenantId: lead.tenantId }, orderBy: { name: "asc" }, select: { name: true } });
   const userNames = new Map<string, string>();
   if (lead.assignedTo) userNames.set(lead.assignedTo.id, lead.assignedTo.displayName);
 
@@ -60,30 +57,30 @@ export default async function LeadDetailPage(props: PageProps<"/[tenant]/leads/[
   const timeline = lead.activities;
 
   return (
-    <div className="space-y-6">
+    <div className="paula-page">
       <div>
         <Link href={tenantPath(user.tenant.slug, "/leads")} className="text-sm text-slate-500 hover:text-slate-800">
           ← Alle Leads
         </Link>
       </div>
 
-      <section className="card p-5">
+      <section className="card p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
+          <div className="min-w-0">
+            <span className="paula-kicker">LEAD · KONTAKT</span>
             <h1 className="text-2xl font-semibold">{lead.fullName || "Unbekannt"}</h1>
-            {lead.emailOptOut && <p className="mt-1"><span className="badge bg-red-50 text-red-700" title="Hat sich vom E-Mail-Verteiler abgemeldet">✉ abgemeldet</span></p>}
             <p className="mt-1 text-sm text-slate-500">
               Eingegangen am {formatDateTime(lead.receivedAt)}
               {lead.language && ` · Sprache: ${lead.language}`}
             </p>
             <div className="mt-3 space-y-1 text-sm">
               {lead.phone && <div>📱 {lead.phone}</div>}
-              {lead.email && <div>✉️ {lead.email}</div>}
+              {lead.email && <div className="break-all">✉️ {lead.email}</div>}
             </div>
           </div>
           <div className="flex flex-col items-start gap-3 sm:items-end">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm text-slate-500">Phase</span>
+              <span className="text-sm font-semibold text-slate-500">Status</span>
               <StageSelect leadId={lead.id} stageId={lead.stageId} stages={stages} />
             </div>
           </div>
@@ -105,11 +102,9 @@ export default async function LeadDetailPage(props: PageProps<"/[tenant]/leads/[
         {user.role === "ADMIN" && <details className="mt-4 border-t border-slate-100 pt-3 text-sm text-slate-500"><summary className="cursor-pointer">Weitere Aktionen</summary><div className="mt-3"><ResetLeadButton leadId={lead.id} /><p className="mt-1 text-xs text-slate-500">Löscht die gesamte Bearbeitungshistorie.</p></div></details>}
       </section>
 
-      <LeadTags leadId={lead.id} tags={lead.tags.map((t) => t.tag)} knownTags={knownTags.map((t) => t.name)} optOut={lead.emailOptOut} hasEmail={Boolean(lead.email)} />
-
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="order-2 space-y-6 lg:order-1 lg:col-span-2">
-          <section className="card p-5">
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">
+          <section className="card order-2 p-4 sm:p-5">
             <h2 className="mb-3 font-semibold">Gesprächsprotokoll</h2>
             <NoteForm leadId={lead.id} />
             <ul className="mt-5 space-y-3">
@@ -125,7 +120,7 @@ export default async function LeadDetailPage(props: PageProps<"/[tenant]/leads/[
             </ul>
           </section>
 
-          <section className="card p-5">
+          <section className="card order-1 p-4 sm:p-5">
             <h2 className="mb-3 font-semibold">Angaben aus dem Formular</h2>
             <dl className="divide-y divide-slate-100">
               {lead.answers.filter((a) => !isContactKey(a.questionKey)).map((a) => (
@@ -138,10 +133,9 @@ export default async function LeadDetailPage(props: PageProps<"/[tenant]/leads/[
           </section>
         </div>
 
-        <div className="order-1 space-y-6 lg:order-2">
-          <section className="card p-5">
-            <h2 className="mb-3 font-semibold">Termin / Aufgabe planen</h2>
-            <ReminderForm leadId={lead.id} defaultDue={defaultDueValue()} />
+        <div className="min-w-0 space-y-4">
+          <section className="card p-4 sm:p-5">
+            <details><summary className="cursor-pointer font-bold text-[var(--accent-dark)]">+ Termin / Aufgabe planen</summary><div className="mt-4"><ReminderForm leadId={lead.id} defaultDue={defaultDueValue()} /></div></details>
             {lead.reminders.length > 0 && (
               <ul className="mt-5 space-y-3">
                 {lead.reminders.map((r) => {
@@ -177,8 +171,8 @@ export default async function LeadDetailPage(props: PageProps<"/[tenant]/leads/[
             )}
           </section>
 
-          <section className="card p-5">
-            <h2 className="mb-3 font-semibold">Chronik</h2>
+          <details className="card p-4 sm:p-5">
+            <summary className="mb-3 cursor-pointer font-semibold">Chronik</summary>
             <ol className="relative space-y-3 border-l border-slate-200 pl-4">
               {timeline.map((a) => (
                 <li key={a.id} className="text-sm">
@@ -194,7 +188,7 @@ export default async function LeadDetailPage(props: PageProps<"/[tenant]/leads/[
             <div className="mt-4 text-xs text-slate-400">
               Aktuelle Phase: <span className="badge bg-slate-100 text-slate-700">{lead.stage?.name ?? "–"}</span>
             </div>
-          </section>
+          </details>
         </div>
       </div>
     </div>

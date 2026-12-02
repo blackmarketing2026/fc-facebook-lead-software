@@ -122,8 +122,9 @@ export function NotificationBell() {
         )}
       </button>
       {open && (
-        <div className="card absolute right-0 z-30 mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden">
+        <div className="card paula-notification-panel absolute right-0 z-30 mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden">
           <div className="border-b border-slate-100 px-4 py-2 text-sm font-medium">Benachrichtigungen</div>
+          <Link href={`/${tenant}/notifications`} onClick={()=>setOpen(false)} className="block border-b border-slate-100 px-4 py-3 text-sm font-semibold text-[var(--accent-dark)]">Alle Benachrichtigungen öffnen ›</Link>
           {data.items.length === 0 ? (
             <p className="px-4 py-6 text-center text-sm text-slate-500">Alles erledigt 🎉</p>
           ) : (
@@ -149,7 +150,7 @@ export function NotificationBell() {
       )}
 
       {toasts.length > 0 && (
-        <div className="fixed bottom-4 left-4 z-40 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
+        <div className="fixed bottom-24 left-4 z-40 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2 lg:bottom-4">
           {toasts.map((item) => (
             <div key={item.id} className="card flex items-start gap-3 border-l-4 border-l-amber-500 p-3 text-sm">
               <span className="text-lg leading-none">{item.icon}</span>

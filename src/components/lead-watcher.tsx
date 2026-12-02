@@ -144,7 +144,7 @@ export function LeadWatcher({ askPermission: offerPermission }: { askPermission:
         </div>
       )}
       {(toasts.length > 0 || askPermission || soundOff) && (
-        <div className="fixed bottom-4 right-4 z-40 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
+        <div className="fixed bottom-24 right-4 z-40 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2 lg:bottom-4">
           {soundOff && (
             <button type="button" onClick={unlockAudio} className="card flex items-center gap-3 p-3 text-left text-sm hover:bg-slate-50">
               <span>🔔</span>

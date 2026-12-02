@@ -15,6 +15,7 @@ function refreshLead() {
   revalidatePath("/[tenant]/leads/[id]", "page");
   revalidatePath("/[tenant]/leads", "page");
   revalidatePath("/[tenant]/dashboard", "page");
+  revalidatePath("/[tenant]/calendar", "page");
 }
 
 export type FormState = { error?: string; ok?: boolean; message?: string } | undefined;

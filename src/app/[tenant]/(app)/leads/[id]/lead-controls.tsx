@@ -13,17 +13,20 @@ import {
 } from "@/app/actions/leads";
 import { moveLeadToStage } from "@/app/actions/pipeline";
 import { DURATION_OPTIONS, formatDuration, REMINDER_LEAD_MINUTES, REMINDER_TYPE_KEYS, REMINDER_TYPES } from "@/lib/reminder-types";
+import { WhatsAppPreview } from "@/components/whatsapp-preview";
 
 /** Phase-Auswahl (wie die Spalten der Pipeline). */
 export function StageSelect({ leadId, stageId, stages }: { leadId: string; stageId: string | null; stages: { id: string; name: string }[] }) {
   const [pending, start] = useTransition();
+  const [feedback, setFeedback] = useState<{error?:string;ok?:boolean}>({});
   return (
+    <div className="space-y-1">
     <select
-      className="input w-auto"
+      className="input w-full min-h-11"
       value={stageId ?? ""}
       disabled={pending}
-      onChange={(e) => e.target.value && start(async () => void (await moveLeadToStage(leadId, e.target.value)))}
-      aria-label="Phase"
+      onChange={(e) => {const value=e.target.value;if(value)start(async()=>{try{setFeedback(await moveLeadToStage(leadId,value));}catch{setFeedback({error:"Status konnte nicht gespeichert werden."});}});}}
+      aria-label="Lead-Status"
     >
       {!stageId && <option value="">–</option>}
       {stages.map((s) => (
@@ -32,6 +35,8 @@ export function StageSelect({ leadId, stageId, stages }: { leadId: string; stage
         </option>
       ))}
     </select>
+    <div className="text-xs" aria-live="polite">{pending?"Wird gespeichert …":feedback.error?<span className="text-red-600">{feedback.error}</span>:feedback.ok?<span className="text-green-700">Status gespeichert</span>:null}</div>
+    </div>
   );
 }
 
@@ -51,22 +56,14 @@ export function ContactButtons({ leadId, telHref, whatsappHref, mailHref }: Cont
   return (
     <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap [&>a]:min-h-12">
       {telHref ? (
-        <a href={telHref} onClick={track("call")} className="btn bg-emerald-600 text-white hover:bg-emerald-700">
+        <a href={telHref} onClick={track("call")} className="lead-action lead-action-call">
           📞 Anrufen
         </a>
       ) : (
         <span className={disabled}>📞 Keine Nummer</span>
       )}
       {whatsappHref ? (
-        <a
-          href={whatsappHref}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={track("whatsapp")}
-          className="btn bg-[#25D366] text-white hover:brightness-95"
-        >
-          💬 WhatsApp
-        </a>
+        <WhatsAppPreview id={leadId} href={whatsappHref} className="lead-action lead-action-whatsapp" />
       ) : (
         <span className={disabled}>💬 WhatsApp</span>
       )}

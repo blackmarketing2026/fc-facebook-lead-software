@@ -37,13 +37,13 @@ export async function GET() {
     db.reminder.findMany({
       where: { userId: user.id, done: false, dueAt: { lte: soon }, lead: { tenantId: user.tenantId } },
       orderBy: { dueAt: "asc" },
-      include: { lead: { select: { id: true, fullName: true } } },
+      include: { lead: { select: { id: true, fullName: true, phone: true } } },
       take: 20,
     }),
     db.lead.findMany({
       where: newLeadWhere,
       orderBy: { createdAt: "desc" },
-      select: { id: true, fullName: true, receivedAt: true },
+      select: { id: true, fullName: true, phone: true, receivedAt: true },
       take: 30,
     }),
     db.lead.count({ where: newLeadWhere }),
@@ -59,6 +59,9 @@ export async function GET() {
       href: tenantPath(user.tenant.slug, `/leads/${r.lead.id}`),
       overdue: r.dueAt < now,
       dueAt: r.dueAt.toISOString(),
+      leadId: r.lead.id,
+      name: r.lead.fullName,
+      phone: r.lead.phone,
     })),
     ...newLeads.map((l) => ({
       id: l.id,
@@ -67,6 +70,9 @@ export async function GET() {
       title: `Neuer Lead: ${l.fullName ?? "Unbekannt"}`,
       subtitle: `Eingang ${formatDateTime(l.receivedAt)}`,
       href: tenantPath(user.tenant.slug, `/leads/${l.id}`),
+      leadId: l.id,
+      name: l.fullName,
+      phone: l.phone,
     })),
   ];
   return Response.json({ count: reminders.length + newLeadCount, items });
