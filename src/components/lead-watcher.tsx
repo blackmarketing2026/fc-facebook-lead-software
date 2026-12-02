@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { audioReady, onAudioChange, playChime, unlockAudio } from "@/lib/chime";
 import { LeadQuickActions } from "@/components/lead-quick-actions";
 
@@ -16,18 +16,17 @@ function headline(lead: NewLead) {
 }
 
 // Nicht öfter: jede Abfrage braucht eine der wenigen Datenbankverbindungen.
-const POLL_MS = 20_000;
+const POLL_MS = 10_000;
 
 async function showDesktopNotification(lead: NewLead) {
   if (!("Notification" in window) || Notification.permission !== "granted") return;
-  const title = lead.kind === "assigned" ? "Lead zugewiesen" : "Neuer Lead";
+  const title = lead.kind === "assigned" ? "Lead zugewiesen" : "Neuer Google Ads Lead";
   const options: NotificationOptions = {
     body:
       lead.kind === "assigned"
         ? `${lead.name ?? "Ein Lead"} wurde dir zugewiesen`
-        : lead.name
-          ? `${lead.name}${lead.phone ? ` · ${lead.phone}` : ""}`
-          : "Ein neuer Lead ist eingegangen",
+        : `${lead.name ?? "Unbekannt"}${lead.phone ? ` · ${lead.phone}` : ""}`,
+    icon: "/favicon.ico",
     // Gleicher Tag wie die Push-Nachricht – so erscheint die Meldung nicht doppelt.
     tag: `lead-${lead.id}`,
     data: { url: lead.href },
@@ -50,9 +49,10 @@ async function showDesktopNotification(lead: NewLead) {
  * Desktop-Benachrichtigung, einen Hinweis in der Seite und einen Ton. Wurde einem ein Lead weggenommen, lädt die
  * Seite nur neu und zeigt einen Hinweis.
  */
-export function LeadWatcher({ askPermission: offerPermission }: { askPermission: boolean }) {
+export function LeadWatcher({ askPermission: offerPermission, initialSince }: { askPermission: boolean; initialSince: string }) {
   const { tenant } = useParams<{ tenant: string }>();
   const router = useRouter();
+  const start = useRef(initialSince);
   const [toasts, setToasts] = useState<NewLead[]>([]);
   // Neue und zugewiesene Leads erscheinen als Popup, das man selbst schließen muss.
   const [popup, setPopup] = useState<NewLead[]>([]);
@@ -74,31 +74,54 @@ export function LeadWatcher({ askPermission: offerPermission }: { askPermission:
 
   useEffect(() => {
     let alive = true;
-    let since: string | null = null;
+    let since = start.current;
+    const seen = new Set<string>();
+    let running = false;
+    let checkAgain = false;
     const check = async () => {
+      if (!alive) return;
+      if (running) { checkAgain = true; return; }
+      running = true;
       try {
-        const res = await fetch(`/${tenant}/api/leads/new${since ? `?since=${encodeURIComponent(since)}` : ""}`, { cache: "no-store" });
+        // A short overlap catches imports whose transaction committed just after the previous query.
+        const from = new Date(Math.max(Date.parse(start.current), Date.parse(since)-3000)).toISOString();
+        const res = await fetch(`/${tenant}/api/leads/new?since=${encodeURIComponent(from)}`, { cache: "no-store" });
         if (!res.ok || !alive) return;
         const data: { now: string; leads: NewLead[] } = await res.json();
+        if (!alive) return;
         since = data.now;
-        if (data.leads.length === 0) return;
+        const changes = data.leads.filter(l=>{const key=`${l.kind}:${l.id}`;if(seen.has(key))return false;seen.add(key);return true;});
+        if (seen.size>1000) for(const key of [...seen].slice(0,500)) seen.delete(key);
+        if (changes.length === 0) return;
         router.refresh();
-        const incoming = data.leads.filter((l) => l.kind !== "unassigned");
-        const removed = data.leads.filter((l) => l.kind === "unassigned");
-        const ids = new Set(data.leads.map((l) => l.id));
+        window.dispatchEvent(new Event("paula:lead-arrived"));
+        const incoming = changes.filter((l) => l.kind !== "unassigned");
+        const removed = changes.filter((l) => l.kind === "unassigned");
+        const ids = new Set(changes.map((l) => l.id));
         setPopup((p) => [...incoming, ...p.filter((x) => !ids.has(x.id))].slice(0, 10));
         setToasts((t) => [...removed, ...t.filter((x) => !ids.has(x.id))].slice(0, 5));
         if (incoming.length > 0) playChime("lead");
         for (const lead of incoming) await showDesktopNotification(lead);
       } catch {
         // Netzwerkfehler ignorieren, nächster Versuch im nächsten Intervall
+      } finally {
+        running = false;
+        if (checkAgain && alive) { checkAgain = false; void check(); }
       }
     };
     check();
     const id = setInterval(check, POLL_MS);
+    const focus = () => { if (document.visibilityState === "visible") void check(); };
+    const onMessage = (event: MessageEvent) => { if (event.data?.type === "PAULA_LEAD_ARRIVED") void check(); };
+    document.addEventListener("visibilitychange", focus);
+    window.addEventListener("focus", focus);
+    navigator.serviceWorker?.addEventListener("message", onMessage);
     return () => {
       alive = false;
       clearInterval(id);
+      document.removeEventListener("visibilitychange", focus);
+      window.removeEventListener("focus", focus);
+      navigator.serviceWorker?.removeEventListener("message", onMessage);
     };
   }, [tenant, router]);
 

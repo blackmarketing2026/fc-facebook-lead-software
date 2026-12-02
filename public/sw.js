@@ -7,12 +7,13 @@ self.addEventListener("push", (event) => {
     if (event.data) data.body = event.data.text();
   }
   event.waitUntil(
-    self.registration.showNotification(data.title, {
+    Promise.all([self.registration.showNotification(data.title, {
       body: data.body,
+      icon: "/favicon.ico",
       tag: data.tag,
       data: { url: data.url },
       requireInteraction: true,
-    }),
+    }), typeof data.tag === "string" && data.tag.startsWith("lead-") ? self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(clients => clients.forEach(client => client.postMessage({ type: "PAULA_LEAD_ARRIVED" }))) : Promise.resolve()]),
   );
 });
 

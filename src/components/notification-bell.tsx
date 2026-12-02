@@ -88,9 +88,12 @@ export function NotificationBell() {
     };
     load();
     const id = setInterval(load, 60_000);
+    const refresh = () => void load();
+    window.addEventListener("paula:lead-arrived", refresh);
     return () => {
       alive = false;
       clearInterval(id);
+      window.removeEventListener("paula:lead-arrived", refresh);
     };
   }, [tenant]);
 

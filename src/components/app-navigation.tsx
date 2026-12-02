@@ -9,6 +9,7 @@ function Icon({ name, size = 20 }: { name: string; size?: number }) {
   const paths: Record<string, React.ReactNode> = {
     home: <><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 21v-7h6v7"/></>,
     bell: <><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21h4"/></>,
+    text: <><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></>,
     layers: <><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>,
     leads: <><path d="M8 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8l-5-5h-3"/><path d="M8 3v5h8V3M8 13h8M8 17h5"/></>,
     users: <><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M17 11a3 3 0 0 0 0-6M17 14a5 5 0 0 1 4 5v1"/></>,
@@ -36,7 +37,7 @@ export function AppNavigation({ primary, secondary, master, brand }: { primary: 
       <div className="shell-sidebar-foot"><span className="shell-status-dot"/> {master ? "Masterbereich" : "Plattform aktiv"}</div>
     </aside>
     <div className="shell-mobile-nav" aria-label="Mobile Navigation">
-      {primary.map((item) => <Link key={item.href} href={item.href} aria-label={item.label} aria-current={active === item.href ? "page" : undefined} className={`shell-mobile-link ${active === item.href ? "is-active" : ""}`}><Icon name={item.icon} size={23}/><span>{item.icon === "bell" ? "Mitteilungen" : item.label}</span></Link>)}
+      {primary.map((item) => <Link key={item.href} href={item.href} aria-label={item.label} aria-current={active === item.href ? "page" : undefined} className={`shell-mobile-link ${active === item.href ? "is-active" : ""}`}><Icon name={item.icon} size={23}/><span>{item.icon === "bell" ? "Mitteilungen" : item.icon === "text" ? "Texte" : item.label}</span></Link>)}
     </div>
   </>;
 }

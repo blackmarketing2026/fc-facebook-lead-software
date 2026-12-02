@@ -16,7 +16,7 @@ import { DURATION_OPTIONS, formatDuration, REMINDER_LEAD_MINUTES, REMINDER_TYPE_
 import { WhatsAppPreview } from "@/components/whatsapp-preview";
 
 /** Phase-Auswahl (wie die Spalten der Pipeline). */
-export function StageSelect({ leadId, stageId, stages }: { leadId: string; stageId: string | null; stages: { id: string; name: string }[] }) {
+export function StageSelect({ leadId, stageId, stages, currentName }: { leadId: string; stageId: string | null; stages: { id: string; name: string }[]; currentName?:string }) {
   const [pending, start] = useTransition();
   const [feedback, setFeedback] = useState<{error?:string;ok?:boolean}>({});
   return (
@@ -29,6 +29,7 @@ export function StageSelect({ leadId, stageId, stages }: { leadId: string; stage
       aria-label="Lead-Status"
     >
       {!stageId && <option value="">–</option>}
+      {stageId&&!stages.some(s=>s.id===stageId)&&<option value={stageId} disabled>{currentName??"Bisheriger Status"}</option>}
       {stages.map((s) => (
         <option key={s.id} value={s.id}>
           {s.name}

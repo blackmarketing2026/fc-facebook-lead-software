@@ -6,6 +6,7 @@ import { parseLeadText } from "./lead-parser";
 import { sendAssigneeLeadMail, sendLeadNotificationMail, sendMasterLeadMail } from "./lead-notify-mail";
 import { autoTagNewLead } from "./chains";
 import { sendPushToUser } from "./push";
+import { newsletterEnabled } from "./newsletter-feature";
 
 export type InboundMail = {
   messageId: string;
@@ -146,16 +147,16 @@ async function createLead(
 
 async function notifyNewLead(tenantId: string, leadId: string, name: string | null, phone: string | null, userId: string | null) {
   // Neuer Lead bekommt den Auto-Tag und startet damit die passende E-Mail-Kette.
-  await autoTagNewLead(tenantId, leadId).catch((err) => console.error("[chains]", err));
-  const masterEmail = await sendMasterLeadMail(leadId).catch((err) => {
-    console.error("[mail:master]", err);
-    return null;
-  });
-  // Die Mail an die im Dashboard hinterlegten Adressen geht auch raus, wenn niemand zugewiesen wurde.
-  await sendLeadNotificationMail(tenantId, leadId, masterEmail ?? undefined).catch((err) => console.error("[mail]", err));
-  if (userId) await sendAssigneeLeadMail(leadId).catch((err) => console.error("[mail]", err));
+  if (newsletterEnabled()) await autoTagNewLead(tenantId, leadId).catch((err) => console.error("[chains]", err));
+  // Push parallel zum E-Mail-Versand, damit der Eingang nicht auf SMTP warten muss.
+  await Promise.all([notifyLeadPush(tenantId, leadId, name, phone, userId).catch(err=>console.error("[push]",err)), (async()=>{
+    const masterEmail = await sendMasterLeadMail(leadId).catch((err) => { console.error("[mail:master]", err); return null; });
+    await sendLeadNotificationMail(tenantId, leadId, masterEmail ?? undefined).catch((err) => console.error("[mail]", err));
+    if (userId) await sendAssigneeLeadMail(leadId).catch((err) => console.error("[mail]", err));
+  })()]);
+}
 
-  // Push an den zugewiesenen Vertriebler und alle Admins.
+async function notifyLeadPush(tenantId:string,leadId:string,name:string|null,phone:string|null,userId:string|null) {
   const admins = await db.user.findMany({ where: { tenantId, role: "ADMIN", active: true }, select: { id: true } });
   const recipients = new Map<string, { url: string; body: string }>();
   const leadName = name ?? "Unbekannt";
@@ -165,7 +166,7 @@ async function notifyNewLead(tenantId: string, leadId: string, name: string | nu
   if (userId) recipients.set(userId, { url, body });
   await Promise.all(
     [...recipients].map(([id, { url, body }]) =>
-      sendPushToUser(id, { title: "Neuer Lead", body, url, tag: `lead-${leadId}` }).catch((err) => console.error("[push]", err)),
+      sendPushToUser(id, { title: "Neuer Google Ads Lead", body, url, tag: `lead-${leadId}` }).catch((err) => console.error("[push]", err)),
     ),
   );
 }

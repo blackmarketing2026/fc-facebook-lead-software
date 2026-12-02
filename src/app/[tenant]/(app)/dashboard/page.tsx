@@ -21,7 +21,7 @@ export default async function DashboardPage() {
   const to = parseBerlinLocal(`${tomorrow.toISOString().slice(0,10)} 00:00`.replace(" ","T"));
   const reminderScope = { done: false, ...(user.role === "ADMIN" ? { lead: scope } : { userId: user.id, lead: { tenantId: user.tenantId } }) };
   const [leads, todayCount, newCount, appointments, appointmentCount] = await Promise.all([
-    db.lead.findMany({ where: scope, orderBy: [{ receivedAt: "desc" },{ id: "desc" }], take: 12, select: { id:true, fullName:true, phone:true, receivedAt:true, stage:{select:{name:true,isDefault:true}} } }),
+    db.lead.findMany({ where: scope, orderBy: [{ receivedAt: "desc" },{ id: "desc" }], take: 12, select: { id:true, fullName:true, phone:true, receivedAt:true, stage:{select:{id:true,name:true,isDefault:true}} } }),
     db.lead.count({where:{...scope,receivedAt:{gte:from,lt:to}}}),
     db.lead.count({where:{...scope,stage:{isDefault:true}}}),
     db.reminder.findMany({where:reminderScope, orderBy:{dueAt:"asc"},take:5,include:{lead:{select:{id:true,fullName:true,phone:true}}}}),

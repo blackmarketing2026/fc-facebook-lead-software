@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { db } = vi.hoisted(() => ({ db: { emailChainStep: { findFirst: vi.fn() }, chainSend: { findMany: vi.fn() } } }));
 vi.mock("@/lib/db", () => ({ db }));
@@ -9,10 +9,18 @@ vi.mock("@/lib/mailer", () => ({ mailerConfigured: vi.fn(), sendMail: vi.fn() })
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 
-import { statisticContacts } from "@/app/actions/chains";
+import { statisticContacts, sendTestStep, saveAutoTag, setChainActive } from "@/app/actions/chains";
 
 describe("Kontakte der E-Mail-Statistik", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {vi.clearAllMocks();vi.stubEnv("PAULA_ENABLE_NEWSLETTER","true");});
+  afterEach(()=>vi.unstubAllEnvs());
+  it("blocks newsletter sends and settings while disabled",async()=>{
+    vi.stubEnv("PAULA_ENABLE_NEWSLETTER",undefined);
+    expect((await sendTestStep("step","test@example.com"))?.error).toContain("deaktiviert");
+    expect((await saveAutoTag(undefined,new FormData()))?.error).toContain("deaktiviert");
+    expect((await setChainActive("chain",true))?.error).toContain("deaktiviert");
+    expect(db.emailChainStep.findFirst).not.toHaveBeenCalled();
+  });
 
   it("sucht nur gesendete E-Mails mit Öffnung im eigenen Mandanten", async () => {
     db.emailChainStep.findFirst.mockResolvedValue({ id: "step" });

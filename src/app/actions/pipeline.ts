@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { getAccessibleLeadOr404 } from "@/lib/access";
 import { db } from "@/lib/db";
 import { requireAdmin, requireUser } from "@/lib/session";
+import { PAULA_STAGE_IDS } from "@/lib/paula-statuses";
+import { PLATFORM_TENANT_SLUG } from "@/lib/tenant-paths";
 
 export type PipelineResult = { ok?: true; error?: string };
 
@@ -17,6 +19,7 @@ function refresh() {
 export async function moveLeadToStage(leadId: string, stageId: string): Promise<PipelineResult> {
   const user = await requireUser();
   await getAccessibleLeadOr404(user, leadId);
+  if (!PAULA_STAGE_IDS.includes(stageId)) return { error: "Bitte einen der vier Lead-Status auswählen." };
   const [lead, stage] = await Promise.all([
     db.lead.findUniqueOrThrow({ where: { id: leadId }, select: { stageId: true, stage: { select: { name: true } } } }),
     db.pipelineStage.findFirst({ where: { id: stageId, tenantId: user.tenantId }, select: { id: true, name: true } }),
@@ -47,6 +50,7 @@ export async function deleteLead(leadId: string): Promise<PipelineResult> {
 
 export async function createStage(name: string): Promise<PipelineResult> {
   const admin = await requireAdmin();
+  if (admin.tenant.slug === PLATFORM_TENANT_SLUG) return { error: "Paula verwendet vier feste Lead-Status." };
   const clean = name.trim();
   if (!clean) return { error: "Bitte einen Namen eingeben." };
   if (clean.length > 80) return { error: "Name zu lang (max. 80 Zeichen)." };
@@ -58,6 +62,7 @@ export async function createStage(name: string): Promise<PipelineResult> {
 
 export async function renameStage(stageId: string, name: string): Promise<PipelineResult> {
   const admin = await requireAdmin();
+  if (admin.tenant.slug === PLATFORM_TENANT_SLUG) return { error: "Paula verwendet vier feste Lead-Status." };
   const clean = name.trim();
   if (!clean) return { error: "Bitte einen Namen eingeben." };
   if (clean.length > 80) return { error: "Name zu lang (max. 80 Zeichen)." };
@@ -70,6 +75,7 @@ export async function renameStage(stageId: string, name: string): Promise<Pipeli
 /** Phase eine Position nach links (-1) oder rechts (+1) schieben. */
 export async function moveStage(stageId: string, direction: -1 | 1): Promise<PipelineResult> {
   const admin = await requireAdmin();
+  if (admin.tenant.slug === PLATFORM_TENANT_SLUG) return { error: "Paula verwendet vier feste Lead-Status." };
   const stages = await db.pipelineStage.findMany({ where: { tenantId: admin.tenantId }, orderBy: { position: "asc" }, select: { id: true } });
   const i = stages.findIndex((s) => s.id === stageId);
   const j = i + direction;
@@ -83,6 +89,7 @@ export async function moveStage(stageId: string, direction: -1 | 1): Promise<Pip
 /** Phase löschen; ihre Leads wandern in die Standard-Phase (neue Leads). */
 export async function deleteStage(stageId: string): Promise<PipelineResult> {
   const admin = await requireAdmin();
+  if (admin.tenant.slug === PLATFORM_TENANT_SLUG) return { error: "Paula verwendet vier feste Lead-Status." };
   const stage = await db.pipelineStage.findFirst({ where: { id: stageId, tenantId: admin.tenantId } });
   if (!stage) return { error: "Phase nicht gefunden." };
   if (stage.isDefault) return { error: "Die Phase für neue Leads kann nicht gelöscht werden." };
@@ -99,6 +106,7 @@ export async function deleteStage(stageId: string): Promise<PipelineResult> {
 /** Bestimmt, in welcher Phase neue Leads landen. */
 export async function setDefaultStage(stageId: string): Promise<PipelineResult> {
   const admin = await requireAdmin();
+  if (admin.tenant.slug === PLATFORM_TENANT_SLUG) return { error: "Neue Leads beginnen immer im Status Neuer Lead." };
   const stage = await db.pipelineStage.findFirst({ where: { id: stageId, tenantId: admin.tenantId } });
   if (!stage) return { error: "Phase nicht gefunden." };
   await db.$transaction([

@@ -4,6 +4,7 @@ import { getAccessibleLeadOr404 } from "@/lib/access";
 import { db } from "@/lib/db";
 import { formatDateTime, TIMEZONE } from "@/lib/format";
 import { leadContactLinks } from "@/lib/lead-contact";
+import { PAULA_STAGE_IDS } from "@/lib/paula-statuses";
 import { activityText } from "@/lib/activity-text";
 import { googleCalendarUrl } from "@/lib/ics";
 import { isContactKey } from "@/lib/lead-parser";
@@ -45,7 +46,7 @@ export default async function LeadDetailPage(props: PageProps<"/[tenant]/leads/[
         activities: { orderBy: { createdAt: "desc" }, include: { user: { select: { displayName: true } } } },
       },
     });
-  const stages = await db.pipelineStage.findMany({ where: { tenantId: lead.tenantId }, orderBy: { position: "asc" }, select: { id: true, name: true } });
+  const stages = await db.pipelineStage.findMany({ where: { tenantId: lead.tenantId, id: { in: PAULA_STAGE_IDS } }, orderBy: { position: "asc" }, select: { id: true, name: true } });
   const userNames = new Map<string, string>();
   if (lead.assignedTo) userNames.set(lead.assignedTo.id, lead.assignedTo.displayName);
 
@@ -81,7 +82,7 @@ export default async function LeadDetailPage(props: PageProps<"/[tenant]/leads/[
           <div className="flex flex-col items-start gap-3 sm:items-end">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-semibold text-slate-500">Status</span>
-              <StageSelect leadId={lead.id} stageId={lead.stageId} stages={stages} />
+              <StageSelect leadId={lead.id} stageId={lead.stageId} stages={stages} currentName={lead.stage?.name} />
             </div>
           </div>
         </div>

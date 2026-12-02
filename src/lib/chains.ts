@@ -8,6 +8,7 @@ import { sendMail } from "./mailer";
 import { tenantPath } from "./tenant-paths";
 import { RICH_EMAIL_PREFIX } from "./email-format";
 import { hasEmailBody, renderRichEmail } from "./rich-email";
+import { newsletterEnabled, NEWSLETTER_DISABLED } from "./newsletter-feature";
 
 /** Setting-Schlüssel: Tag, den jeder neue Lead automatisch bekommt (leer = keiner). */
 export const AUTO_TAG_KEY = "lead.autoTag";
@@ -16,6 +17,7 @@ export const DEFAULT_AUTO_TAG = "Neuer Lead";
 export const TRACKING_KEY = "chain.tracking";
 
 export async function getTrackingEnabled(): Promise<boolean> {
+  if (!newsletterEnabled()) return false;
   const row = await db.setting.findUnique({ where: { key: TRACKING_KEY } });
   return row ? row.value !== "0" : true;
 }
@@ -30,11 +32,13 @@ export function cleanTagName(name: string): string {
 }
 
 export async function getAutoTagName(): Promise<string> {
+  if (!newsletterEnabled()) return "";
   const row = await db.setting.findUnique({ where: { key: AUTO_TAG_KEY } });
   return row ? row.value : DEFAULT_AUTO_TAG;
 }
 
 export async function ensureTag(tenantId: string, name: string) {
+  if (!newsletterEnabled()) throw new Error(NEWSLETTER_DISABLED);
   const clean = cleanTagName(name);
   return db.tag.upsert({ where: { tenantId_name: { tenantId, name: clean } }, update: {}, create: { tenantId, name: clean } });
 }
@@ -44,6 +48,7 @@ export async function ensureTag(tenantId: string, name: string) {
  * Jeder Lead durchläuft eine Kette nur einmal. Bereits getaggte Leads werden beim späteren Aktivieren einer Kette nicht nachträglich gestartet.
  */
 export async function addTagToLead(leadId: string, tag: { id: string; name: string }, userId?: string): Promise<{ added: boolean; started: number }> {
+  if (!newsletterEnabled()) return { added: false, started: 0 };
   const tagId = tag.id;
   const created = await db.leadTag.createMany({ data: [{ leadId, tagId }], skipDuplicates: true });
   if (created.count === 0) return { added: false, started: 0 };
@@ -65,6 +70,7 @@ export async function addTagToLead(leadId: string, tag: { id: string; name: stri
 
 /** Jeder neue Lead bekommt den eingestellten Auto-Tag (und startet damit die zugehörige Kette). */
 export async function autoTagNewLead(tenantId: string, leadId: string): Promise<void> {
+  if (!newsletterEnabled()) return;
   const name = cleanTagName(await getAutoTagName());
   if (!name) return;
   const tag = await ensureTag(tenantId, name);
@@ -121,6 +127,7 @@ export type ProcessSummary = { runs: number; sent: number; failed: number; finis
  */
 export async function processChains(now = new Date()): Promise<ProcessSummary> {
   const summary: ProcessSummary = { runs: 0, sent: 0, failed: 0, finished: 0 };
+  if (!newsletterEnabled()) return summary;
   const tracking = await getTrackingEnabled();
   const due = await db.chainRun.findMany({
     where: { status: "ACTIVE", nextRunAt: { lte: now }, chain: { active: true } },

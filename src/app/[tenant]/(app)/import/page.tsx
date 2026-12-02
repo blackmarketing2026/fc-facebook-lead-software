@@ -1,4 +1,6 @@
 import { db } from "@/lib/db";
+import { redirect } from "next/navigation";
+import { newsletterEnabled } from "@/lib/newsletter-feature";
 import { requireAdmin } from "@/lib/session";
 import { tenantPath } from "@/lib/tenant-paths";
 import { ContactForm } from "./contact-form";
@@ -7,6 +9,7 @@ export const metadata = { title: "Kontakte importieren" };
 
 export default async function ImportPage() {
   const admin = await requireAdmin();
+  if (!newsletterEnabled()) redirect(tenantPath(admin.tenant.slug, "/leads"));
   const [stages, tags] = await Promise.all([
     db.pipelineStage.findMany({ where: { tenantId: admin.tenantId }, orderBy: { position: "asc" }, select: { id: true, name: true, isDefault: true } }),
     db.tag.findMany({ where: { tenantId: admin.tenantId }, orderBy: { name: "asc" }, select: { name: true } }),

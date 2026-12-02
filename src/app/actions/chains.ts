@@ -14,6 +14,7 @@ import { mailerConfigured, sendMail } from "@/lib/mailer";
 import { requireAdmin, requireUser } from "@/lib/session";
 import { tenantPath } from "@/lib/tenant-paths";
 import { completionTagName } from "@/lib/chain-logic";
+import { newsletterEnabled, NEWSLETTER_DISABLED } from "@/lib/newsletter-feature";
 
 export type ChainState = { error?: string; ok?: string; id?: string; activation?: { started: number; resumed: number } } | undefined;
 
@@ -21,6 +22,7 @@ export type StatisticKind = "sent" | "bounced" | "opened" | "clicked";
 
 export async function statisticContacts(stepId: string, kind: StatisticKind): Promise<{ id: string; name: string; email: string | null }[]> {
   const admin = await requireAdmin();
+  if (!newsletterEnabled()) return [];
   if (!["sent", "bounced", "opened", "clicked"].includes(kind)) return [];
   const step = await db.emailChainStep.findFirst({ where: { id: stepId, type: "EMAIL", chain: { tenantId: admin.tenantId } }, select: { id: true } });
   if (!step) return [];
@@ -54,6 +56,7 @@ const chainSchema = z.object({
 /** Neue Kette anlegen und zum Editor wechseln. */
 export async function createChain(_prev: ChainState, formData: FormData): Promise<ChainState> {
   const admin = await requireAdmin();
+  if (!newsletterEnabled()) return { error: NEWSLETTER_DISABLED };
   const parsed = chainSchema.safeParse({ name: formData.get("name"), tag: formData.get("tag") });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Ungültige Eingabe" };
   const tag = await ensureTag(admin.tenantId, parsed.data.tag);
@@ -65,6 +68,7 @@ export async function createChain(_prev: ChainState, formData: FormData): Promis
 
 export async function updateChain(chainId: string, _prev: ChainState, formData: FormData): Promise<ChainState> {
   const admin = await requireAdmin();
+  if (!newsletterEnabled()) return { error: NEWSLETTER_DISABLED };
   const parsed = chainSchema.safeParse({ name: formData.get("name"), tag: formData.get("tag") });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Ungültige Eingabe" };
   const chain = await ownChain(chainId, admin.tenantId);
@@ -79,6 +83,7 @@ export async function updateChain(chainId: string, _prev: ChainState, formData: 
 /** Ändert den Abschluss-Tag und übernimmt bestehende Markierungen auf den neuen Tag. */
 export async function updateCompletionTag(chainId: string, _prev: ChainState, formData: FormData): Promise<ChainState> {
   const admin = await requireAdmin();
+  if (!newsletterEnabled()) return { error: NEWSLETTER_DISABLED };
   const raw = String(formData.get("completionTag") ?? "").trim().replace(/\s+/g, " ");
   if (!raw || raw.length > 80) return { error: "Bitte einen Abschluss-Tag mit höchstens 80 Zeichen eingeben." };
   const chain = await db.emailChain.findFirst({ where: { id: chainId, tenantId: admin.tenantId }, include: { triggerTag: true } });
@@ -105,6 +110,7 @@ export async function updateCompletionTag(chainId: string, _prev: ChainState, fo
 /** Kette ein- oder ausschalten. Eingeschaltet startet sie für Leads, die den Start-Tag ab jetzt bekommen. */
 export async function setChainActive(chainId: string, active: boolean): Promise<ChainState> {
   const admin = await requireAdmin();
+  if (!newsletterEnabled()) return { error: NEWSLETTER_DISABLED };
   const chain = await db.emailChain.findFirst({ where: { id: chainId, tenantId: admin.tenantId }, include: { steps: true } });
   if (!chain) return { error: "Kette nicht gefunden." };
   if (active) {
@@ -125,6 +131,7 @@ export async function setChainActive(chainId: string, active: boolean): Promise<
 
 export async function deleteChain(chainId: string): Promise<ChainState> {
   const admin = await requireAdmin();
+  if (!newsletterEnabled()) return { error: NEWSLETTER_DISABLED };
   if (!(await ownChain(chainId, admin.tenantId))) return { error: "Kette nicht gefunden." };
   await db.emailChain.delete({ where: { id: chainId } });
   refresh();
@@ -137,6 +144,7 @@ export async function deleteChain(chainId: string): Promise<ChainState> {
  */
 export async function addStep(chainId: string, index: number, type: "EMAIL" | "WAIT"): Promise<ChainState> {
   const admin = await requireAdmin();
+  if (!newsletterEnabled()) return { error: NEWSLETTER_DISABLED };
   const [chain, count] = await Promise.all([ownChain(chainId, admin.tenantId), db.emailChainStep.count({ where: { chainId } })]);
   if (!chain) return { error: "Kette nicht gefunden." };
   const position = Math.max(0, Math.min(Math.trunc(index), count));
@@ -155,6 +163,7 @@ const waitStepSchema = z.object({ waitValue: z.coerce.number().int(), waitUnit: 
 
 export async function updateStep(stepId: string, _prev: ChainState, formData: FormData): Promise<ChainState> {
   const admin = await requireAdmin();
+  if (!newsletterEnabled()) return { error: NEWSLETTER_DISABLED };
   const step = await db.emailChainStep.findFirst({ where: { id: stepId, chain: { tenantId: admin.tenantId } } });
   if (!step) return { error: "Schritt nicht gefunden." };
   if (step.type === "WAIT") {
@@ -175,6 +184,7 @@ export async function updateStep(stepId: string, _prev: ChainState, formData: Fo
 
 export async function moveStep(stepId: string, direction: -1 | 1): Promise<ChainState> {
   const admin = await requireAdmin();
+  if (!newsletterEnabled()) return { error: NEWSLETTER_DISABLED };
   const step = await db.emailChainStep.findFirst({ where: { id: stepId, chain: { tenantId: admin.tenantId } } });
   if (!step) return { error: "Schritt nicht gefunden." };
   const neighbor = await db.emailChainStep.findFirst({
@@ -191,6 +201,7 @@ export async function moveStep(stepId: string, direction: -1 | 1): Promise<Chain
 
 export async function deleteStep(stepId: string): Promise<ChainState> {
   const admin = await requireAdmin();
+  if (!newsletterEnabled()) return { error: NEWSLETTER_DISABLED };
   const step = await db.emailChainStep.findFirst({ where: { id: stepId, chain: { tenantId: admin.tenantId } } });
   if (!step) return { error: "Schritt nicht gefunden." };
   await db.$transaction([
@@ -203,6 +214,7 @@ export async function deleteStep(stepId: string): Promise<ChainState> {
 /** Setzt die Reihenfolge aller Schritte einer Kette (Drag & Drop). `order` enthält alle Schritt-IDs in der neuen Reihenfolge. */
 export async function reorderSteps(chainId: string, order: string[]): Promise<ChainState> {
   const admin = await requireAdmin();
+  if (!newsletterEnabled()) return { error: NEWSLETTER_DISABLED };
   const [chain, steps] = await Promise.all([ownChain(chainId, admin.tenantId), db.emailChainStep.findMany({ where: { chainId }, select: { id: true } })]);
   if (!chain) return { error: "Kette nicht gefunden." };
   const known = new Set(steps.map((s) => s.id));
@@ -216,6 +228,7 @@ export async function reorderSteps(chainId: string, order: string[]): Promise<Ch
 /** Schickt eine E-Mail eines Schritts mit Beispieldaten an eine Test-Adresse. */
 export async function sendTestStep(stepId: string, to: string): Promise<ChainState> {
   const admin = await requireAdmin();
+  if (!newsletterEnabled()) return { error: NEWSLETTER_DISABLED };
   const step = await db.emailChainStep.findFirst({ where: { id: stepId, chain: { tenantId: admin.tenantId }, type: "EMAIL" } });
   if (!step) return { error: "Schritt nicht gefunden." };
   if (!z.email().safeParse(to.trim()).success) return { error: "Ungültige Empfängeradresse." };
@@ -233,6 +246,7 @@ export async function sendTestStep(stepId: string, to: string): Promise<ChainSta
 /** Öffnungs- und Klick-Messung der Ketten-Mails ein- oder ausschalten. */
 export async function setTracking(enabled: boolean): Promise<ChainState> {
   await requireAdmin();
+  if (!newsletterEnabled()) return { error: NEWSLETTER_DISABLED };
   await db.setting.upsert({ where: { key: TRACKING_KEY }, update: { value: enabled ? "1" : "0" }, create: { key: TRACKING_KEY, value: enabled ? "1" : "0" } });
   refresh();
   return { ok: enabled ? "Öffnungen und Klicks werden gemessen." : "Messung ausgeschaltet – neue Mails enthalten kein Tracking mehr." };
@@ -241,6 +255,7 @@ export async function setTracking(enabled: boolean): Promise<ChainState> {
 /** Tag, den jeder neue Lead automatisch bekommt (leer = keiner). */
 export async function saveAutoTag(_prev: ChainState, formData: FormData): Promise<ChainState> {
   await requireAdmin();
+  if (!newsletterEnabled()) return { error: NEWSLETTER_DISABLED };
   const name = cleanTagName(String(formData.get("tag") ?? ""));
   await db.setting.upsert({ where: { key: AUTO_TAG_KEY }, update: { value: name }, create: { key: AUTO_TAG_KEY, value: name } });
   refresh();
@@ -250,6 +265,7 @@ export async function saveAutoTag(_prev: ChainState, formData: FormData): Promis
 
 export async function addLeadTag(leadId: string, name: string): Promise<ChainState> {
   const user = await requireUser();
+  if (!newsletterEnabled()) return { error: NEWSLETTER_DISABLED };
   await getAccessibleLeadOr404(user, leadId);
   const clean = cleanTagName(name);
   if (!clean) return { error: "Bitte einen Tag eingeben." };
@@ -263,6 +279,7 @@ export async function addLeadTag(leadId: string, name: string): Promise<ChainSta
 
 export async function removeLeadTag(leadId: string, tagId: string): Promise<ChainState> {
   const user = await requireUser();
+  if (!newsletterEnabled()) return { error: NEWSLETTER_DISABLED };
   await getAccessibleLeadOr404(user, leadId);
   const tag = await db.tag.findFirst({ where: { id: tagId, tenantId: user.tenantId }, select: { name: true } });
   const removed = await db.leadTag.deleteMany({ where: { leadId, tagId, tag: { tenantId: user.tenantId } } });
@@ -274,6 +291,7 @@ export async function removeLeadTag(leadId: string, tagId: string): Promise<Chai
 /** Lead (wieder) für E-Mails freigeben bzw. abmelden. */
 export async function setLeadOptOut(leadId: string, optOut: boolean): Promise<ChainState> {
   const user = await requireUser();
+  if (!newsletterEnabled() && !optOut) return { error: NEWSLETTER_DISABLED };
   await getAccessibleLeadOr404(user, leadId);
   const lead = await db.lead.findUniqueOrThrow({ where: { id: leadId }, select: { emailOptOut: true } });
   if (lead.emailOptOut === optOut) return { ok: optOut ? "Lead ist abgemeldet." : "Lead bekommt wieder E-Mails." };

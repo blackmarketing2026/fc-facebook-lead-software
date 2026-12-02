@@ -7,6 +7,7 @@ import { getCurrentUser } from "@/lib/session";
 import { tenantPath } from "@/lib/tenant-paths";
 import { processChains } from "@/lib/chains";
 import { checkReminders } from "@/worker/reminders";
+import { newsletterEnabled } from "@/lib/newsletter-feature";
 
 /** Neue Leads erscheinen so lange in der Glocke, bis sie bearbeitet sind – höchstens aber 7 Tage. */
 const NEW_LEAD_DAYS = 7;
@@ -22,7 +23,7 @@ export async function GET() {
   if (Date.now() - lastReminderCheck > 60_000) {
     lastReminderCheck = Date.now();
     after(() => checkReminders().catch((err) => console.error("[reminders]", err)));
-    after(() => processChains().catch((err) => console.error("[chains]", err)));
+    if (newsletterEnabled()) after(() => processChains().catch((err) => console.error("[chains]", err)));
   }
 
   const now = new Date();

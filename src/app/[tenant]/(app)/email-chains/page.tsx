@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { newsletterEnabled } from "@/lib/newsletter-feature";
 import { getAutoTagName, getTrackingEnabled } from "@/lib/chains";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/session";
@@ -9,6 +11,7 @@ export const metadata = { title: "E-Mail-Ketten" };
 
 export default async function EmailChainsPage() {
   const admin = await requireAdmin();
+  if (!newsletterEnabled()) redirect(tenantPath(admin.tenant.slug, "/dashboard"));
   const base = tenantPath(admin.tenant.slug, "/email-chains");
   const [chains, autoTag, tags, tracking] = await Promise.all([
     db.emailChain.findMany({

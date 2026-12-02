@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { ensureTag, addTagToLead, cleanTagName } from "@/lib/chains";
 import { parseContactForm } from "@/lib/contact-input";
 import { requireAdmin, requireUser } from "@/lib/session";
+import { newsletterEnabled, NEWSLETTER_DISABLED } from "@/lib/newsletter-feature";
 
 export type ContactDetails = {
   receivedAt: string;
@@ -62,6 +63,7 @@ export type CreateContactState = { error?: string; ok?: string; id?: string; exi
 
 export async function tagContacts(ids: string[], name: string): Promise<{ message: string; error?: boolean }> {
   const user = await requireUser();
+  if (!newsletterEnabled()) return { error: true, message: NEWSLETTER_DISABLED };
   const uniqueIds = Array.isArray(ids) ? [...new Set(ids)] : [];
   const clean = typeof name === "string" ? cleanTagName(name) : "";
   if (!clean || uniqueIds.length === 0 || uniqueIds.length > 50 || uniqueIds.some((id) => typeof id !== "string")) {
@@ -88,6 +90,7 @@ export async function tagContacts(ids: string[], name: string): Promise<{ messag
 
 export async function removeContactTags(ids: string[], names: string[]): Promise<{ message: string; error?: boolean }> {
   const user = await requireUser();
+  if (!newsletterEnabled()) return { error: true, message: NEWSLETTER_DISABLED };
   const uniqueIds = Array.isArray(ids) ? [...new Set(ids)] : [];
   const uniqueNames = Array.isArray(names) ? [...new Set(names)] : [];
   if (!uniqueIds.length || uniqueIds.length > 50 || uniqueIds.some((id) => typeof id !== "string") || !uniqueNames.length || uniqueNames.length > 20 || uniqueNames.some((name) => typeof name !== "string" || !name.trim() || name.length > 80)) {
@@ -119,6 +122,7 @@ export async function createContact(_prev: CreateContactState, formData: FormDat
   const parsed = parseContactForm(formData);
   if (!parsed.ok) return { error: parsed.error };
   const d = parsed.data;
+  if (!newsletterEnabled() && d.tags.length) return { error: NEWSLETTER_DISABLED };
 
   const same = [...(d.email ? [{ email: d.email }] : []), ...(d.phone ? [{ phone: d.phone }] : [])];
   if (same.length) {

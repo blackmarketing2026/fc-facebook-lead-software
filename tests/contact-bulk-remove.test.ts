@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { db } = vi.hoisted(() => ({ db: {
   lead: { findMany: vi.fn() }, tag: { findMany: vi.fn() },
@@ -14,7 +14,9 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 import { removeContactTags } from "@/app/actions/contacts";
 
 describe("Tags bei mehreren Kontakten entfernen", () => {
-  beforeEach(() => { vi.clearAllMocks(); db.$transaction.mockImplementation(async (fn) => fn(db)); });
+  beforeEach(() => { vi.clearAllMocks(); vi.stubEnv("PAULA_ENABLE_NEWSLETTER","true"); db.$transaction.mockImplementation(async (fn) => fn(db)); });
+  afterEach(()=>vi.unstubAllEnvs());
+  it("does not remove tags when newsletter is disabled",async()=>{vi.stubEnv("PAULA_ENABLE_NEWSLETTER",undefined);expect((await removeContactTags(["a"],["Tag"])).error).toBe(true);expect(db.$transaction).not.toHaveBeenCalled();});
 
   it("entfernt nur vorhandene Zuordnungen und protokolliert jede Entfernung", async () => {
     db.lead.findMany.mockResolvedValue([{ id: "a" }, { id: "b" }]);

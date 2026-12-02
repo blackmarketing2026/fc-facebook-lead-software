@@ -12,7 +12,7 @@ export function NotificationCenter({tenant}:{tenant:string}) {
   const [error,setError] = useState(false);
   const [filter,setFilter] = useState<"all"|Item["kind"]>("all");
   const load=useCallback(async()=>{try{const response=await fetch(`/${tenant}/api/notifications`,{cache:"no-store"}); if(!response.ok) throw Error(); setData(await response.json());setError(false);}catch{setError(true);}},[tenant]);
-  useEffect(()=>{const first=window.setTimeout(()=>void load(),0);const timer=window.setInterval(()=>void load(),60000);return()=>{window.clearTimeout(first);window.clearInterval(timer);};},[load]);
+  useEffect(()=>{const refresh=()=>void load();const first=window.setTimeout(refresh,0);const timer=window.setInterval(refresh,60000);window.addEventListener("paula:lead-arrived",refresh);return()=>{window.clearTimeout(first);window.clearInterval(timer);window.removeEventListener("paula:lead-arrived",refresh);};},[load]);
   const items=(data?.items??[]).filter(i=>filter==="all"||i.kind===filter);
   return <div className="paula-page"><div className="paula-page-heading flex items-end justify-between gap-3"><div><span className="paula-kicker">DEIN POSTEINGANG</span><h1>Benachrichtigungen</h1><p>{data?`${data.count} offene Hinweise`:"Neue Leads und Erinnerungen"}</p></div><button className="paula-icon-button" type="button" aria-label="Aktualisieren" onClick={()=>void load()}>↻</button></div>
     <nav className="paula-filter-strip" aria-label="Benachrichtigungen filtern">{([{id:"all",name:"Alle"},{id:"lead",name:"Neue Leads"},{id:"reminder",name:"Termine"}] as const).map(f=><button type="button" key={f.id} onClick={()=>setFilter(f.id)} aria-pressed={filter===f.id} className={`paula-filter ${filter===f.id?"is-active":""}`}>{f.name}</button>)}</nav>

@@ -23,13 +23,11 @@ export async function GET(request: Request) {
     db.lead.findMany({
       where: { ...leadScope(user), createdAt: window },
       orderBy: { createdAt: "asc" },
-      take: 20,
       select: { id: true, fullName: true, phone: true },
     }),
     db.activity.findMany({
       where: { type: "ASSIGNED", createdAt: window, lead: { tenantId: user.tenantId }, NOT: { userId: user.id } },
       orderBy: { createdAt: "asc" },
-      take: 50,
       select: { meta: true, lead: { select: { id: true, fullName: true, phone: true, assignedToId: true } } },
     }),
   ]);

@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { newsletterEnabled } from "@/lib/newsletter-feature";
 import { getAutoTagName, getTrackingEnabled, stepStats } from "@/lib/chains";
 import { db } from "@/lib/db";
 import { formatDateTime } from "@/lib/format";
@@ -11,6 +12,7 @@ export const metadata = { title: "E-Mail-Kette" };
 
 export default async function ChainPage(props: PageProps<"/[tenant]/email-chains/[id]">) {
   const admin = await requireAdmin();
+  if (!newsletterEnabled()) redirect(tenantPath(admin.tenant.slug, "/dashboard"));
   const { id } = await props.params;
   const chain = await db.emailChain.findFirst({
     where: { id, tenantId: admin.tenantId },

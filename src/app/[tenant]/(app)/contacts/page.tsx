@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { newsletterEnabled } from "@/lib/newsletter-feature";
 import type { Prisma } from "@prisma/client";
 import { leadScope } from "@/lib/access";
 import { db } from "@/lib/db";
@@ -19,6 +21,7 @@ function one(v: string | string[] | undefined) {
 
 export default async function ContactsPage(props: PageProps<"/[tenant]/contacts">) {
   const user = await requireUser();
+  if (!newsletterEnabled()) redirect(tenantPath(user.tenant.slug, "/leads"));
   const base = tenantPath(user.tenant.slug, "/contacts");
   const leadBase = tenantPath(user.tenant.slug, "/leads");
   const sp = await props.searchParams;

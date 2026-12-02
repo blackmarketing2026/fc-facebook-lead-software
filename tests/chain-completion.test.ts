@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { db } = vi.hoisted(() => {
   const db = {
@@ -16,13 +16,27 @@ vi.mock("@/lib/db", () => ({ db }));
 vi.mock("@/lib/mailer", () => ({ sendMail: vi.fn() }));
 vi.mock("@/lib/lead-notify-mail", () => ({ absoluteUrl: (path: string) => `https://example.com${path}` }));
 
-import { addTagToLead, processChains } from "@/lib/chains";
+import { addTagToLead, autoTagNewLead, ensureTag, processChains } from "@/lib/chains";
 import { completionTagName } from "@/lib/chain-logic";
 
 describe("Abschluss einer E-Mail-Kette", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.stubEnv("PAULA_ENABLE_NEWSLETTER","true");
     db.$transaction.mockImplementation(async (fn) => fn(db));
+  });
+  afterEach(()=>vi.unstubAllEnvs());
+
+  it("pauses sends and tag assignments without modifying existing data",async()=>{
+    vi.stubEnv("PAULA_ENABLE_NEWSLETTER",undefined);
+    expect(await processChains()).toEqual({runs:0,sent:0,failed:0,finished:0});
+    await autoTagNewLead("tenant","lead");
+    expect(await addTagToLead("lead",{id:"t",name:"Tag"})).toEqual({added:false,started:0});
+    await expect(ensureTag("tenant","Tag")).rejects.toThrow("deaktiviert");
+    expect(db.chainRun.findMany).not.toHaveBeenCalled();
+    expect(db.tag.upsert).not.toHaveBeenCalled();
+    expect(db.leadTag.createMany).not.toHaveBeenCalled();
+    expect(db.setting.findUnique).not.toHaveBeenCalled();
   });
 
   it("startet keine Kette, wenn ihr Abschluss-Tag bereits vorhanden ist", async () => {

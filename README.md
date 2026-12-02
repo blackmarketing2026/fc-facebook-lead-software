@@ -4,6 +4,8 @@ Empfängt Leads per E-Mail, verteilt sie automatisch per gewichtetem Round-Robin
 
 **Nur für Function Concept:** Die Software wird ausschließlich intern für die eigene Firma genutzt (Facebook-Leads, später E-Mail-Marketing und WhatsApp Business API). Kunden-Plattformen gibt es nicht mehr; alles liegt unter `/function-concept`.
 
+**Newsletter pausiert:** E-Mail-Ketten, automatische/manuelle Tags und Marketing-Tracking sind standardmäßig deaktiviert. Aktivierung nur bewusst per Server-Umgebung `PAULA_ENABLE_NEWSLETTER=true`; bereits angelegte Ketten sind pausiert und müssen danach gezielt erneut aktiviert werden. Historische Daten und Abmelde-Links bleiben erhalten. Lead-Eingang und Termin-Benachrichtigungen sind davon nicht betroffen.
+
 **Stack:** Next.js 16 (App Router), MySQL/MariaDB + Prisma 6, Tailwind 4, imapflow, web-push.
 
 ## Lokal starten (Windows, ohne Docker)

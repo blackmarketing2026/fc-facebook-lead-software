@@ -280,6 +280,10 @@ body {
 .paula-avatar.is-new { background:#e4f8ef; color:#087a4c; }
 .paula-status { display:inline-flex; align-items:center; justify-content:center; border-radius:999px; max-width:115px; padding:5px 9px; font-size:11px; font-weight:700; color:#53637a; background:#eef1f7; line-height:1.2; text-align:center; }
 .paula-status.is-new { color:#087a4c; background:#e4f8ef; }
+.paula-status.stage-new { color:#1d4ed8; background:#e0eaff; }
+.paula-status.stage-contacted { color:#6d28d9; background:#f0e7ff; }
+.paula-status.stage-offered { color:#92400e; background:#fff1cf; }
+.paula-status.stage-closed { color:#047857; background:#d8f8e6; }
 .paula-lead-actions { border-top:1px solid #edf0f5; padding-top:10px; }
 .app-shell--paula .lead-action { border-radius:13px; min-height:47px; font-size:13px; }
 .app-shell--paula .lead-action-call { color:#3e38a4; background:#eef2ff; }

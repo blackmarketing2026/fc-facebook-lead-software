@@ -1,4 +1,6 @@
 import { allStepStats, getTrackingEnabled } from "@/lib/chains";
+import { redirect } from "next/navigation";
+import { newsletterEnabled } from "@/lib/newsletter-feature";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/session";
 import { tenantPath } from "@/lib/tenant-paths";
@@ -8,6 +10,7 @@ export const metadata = { title: "E-Mails" };
 
 export default async function EmailsPage() {
   const admin = await requireAdmin();
+  if (!newsletterEnabled()) redirect(tenantPath(admin.tenant.slug, "/dashboard"));
   const [chains, stats, tracking] = await Promise.all([
     db.emailChain.findMany({
       where: { tenantId: admin.tenantId },
